@@ -1,0 +1,30 @@
+# مدخلات خام محلية (يمكن توليدها من book.pdf)
+*.bin
+parts/
+pages_raw/
+cover-preview.jpg
+book.pdf
+
+# مخرجات فحص وبناء
+shots/
+dist/
+android/build/
+android/assets/
+android/res/mipmap-*/
+__pycache__/
+*.py[cod]
+
+# مفاتيح وتوقيع — لا تُرفع أبدًا
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+.env.*
+local.properties
+
+# نظام
+.DS_Store
+Thumbs.db
+*.log

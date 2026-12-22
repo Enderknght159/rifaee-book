@@ -1,0 +1,31 @@
+{
+  "pdf": 97,
+  "printed": 95,
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "الفهرس" },
+    { "type": "tocrow", "title": "المقدمة", "page": "٣" },
+    { "type": "tocrow", "title": "أما الآيات فهي", "page": "١٠" },
+    { "type": "tocrow", "title": "وأماالأحاديث فمنها ما قاله النووي في الأذكار", "page": "١٤" },
+    { "type": "tocrow", "title": "الورد الأول: أستغفر الله", "page": "١٦" },
+    { "type": "tocrow", "title": "الورد الثاني: لا إله إلا الله الملك الحق المبين", "page": "١٧" },
+    { "type": "tocrow", "title": "الورد الثالث: حسبنا الله ونعم الوكيل", "page": "١٨" },
+    { "type": "tocrow", "title": "الورد الرابع: لا حول ولا قوة إلا بالله", "page": "١٨" },
+    { "type": "tocrow", "title": "الورد الخامس: سبحان الله والحمد لله", "page": "١٩" },
+    { "type": "tocrow", "title": "الورد السادس: سبحان الله وبحمده", "page": "٢٠" },
+    { "type": "tocrow", "title": "الورد السابع: صلى الله على سيدنا محمد", "page": "٢٢" },
+    { "type": "tocrow", "title": "أدعية القرآن الكريم", "page": "٢٣" },
+    { "type": "tocrow", "title": "حزب النصر: لسيدنا أبي الحسن الشاذلي", "page": "٣١" },
+    { "type": "tocrow", "title": "ورد الإمام النووي", "page": "٣٥" },
+    { "type": "tocrow", "title": "الاستغفار الكبير", "page": "٤١" },
+    { "type": "tocrow", "title": "المزدوجة الحسناء", "page": "٤٢" },
+    { "type": "tocrow", "title": "دعاء واستغاثة: لسيدي عمر اليافي رضي الله عنه", "page": "٥١" },
+    { "type": "tocrow", "title": "الصلاة العظيمة", "page": "٥٥" },
+    { "type": "tocrow", "title": "القصيدة المحمدية: للإمام البوصيري", "page": "٥٦" },
+    { "type": "tocrow", "title": "أذكار الصباح والمساء", "page": "٥٩" },
+    { "type": "tocrow", "title": "صيغ الصلاة على النبي ﷺ", "page": "٦٨" },
+    { "type": "tocrow", "title": "مناجاة: للملا علي القاري", "page": "٧٣" },
+    { "type": "tocrow", "title": "دعاء السفر", "page": "٨٥" },
+    { "type": "tocrow", "title": "سورة يس", "page": "٨٧" },
+    { "type": "tocrow", "title": "الفهرس", "page": "٩٥" }
+  ]
+}

@@ -1,0 +1,403 @@
+/* محرّك عرض النصوص وتنسيقها لكتاب «الأوراد المختارة» ويليه «برد العليل»
+   - الشعر: كل شطر في سطر، ويُمدّ بالكشيدة (التطويل) حتى تتساوى حافتا الشطرين
+     وتنطبقا على عرض العمود، مع خط أفقي خفيف بين كل بيتين.
+   - النثر: محاذاة الجانبين، وآخر سطر من الفقرة إلى جهة البداية (اليمين).
+   - الدعاء والقرآن والأذكار: أنماط خاصة مع الحفاظ على المحاذاة. */
+(function () {
+  "use strict";
+
+  var KASHIDA = "\u0640";
+  var MAX_PER_GAP = 6;
+  var LETTER_RE = /[\u0621-\u063A\u0641-\u064A\u066E-\u06D3\u06FA-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+  var MARK_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u200C\u200D]/;
+  /* الحروف التي تتصل بما بعدها */
+  var CONNECT_FWD = "بتثنيهكلمعغفقشصضطظجحخسئىپچژگک";
+  var LAM_ALEF = "اأإآٱ";
+
+  function isLetter(ch) { return LETTER_RE.test(ch); }
+  function connects(ch) { return CONNECT_FWD.indexOf(ch) >= 0; }
+  function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return "٠١٢٣٤٥٦٧٨٩"[+d]; }); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* تقطيع النص إلى مقاطع (حرف + حركاته) وتحديد مواضع الكشيدة            */
+  /* ------------------------------------------------------------------ */
+  function tokenize(text) {
+    var tokens = [];
+    var i = 0, n = text.length;
+    while (i < n) {
+      var ch = text[i];
+      if (isLetter(ch)) {
+        var j = i + 1;
+        while (j < n && MARK_RE.test(text[j])) j++;
+        tokens.push({ text: text.slice(i, j), base: ch, letter: true, cand: -1 });
+        i = j;
+      } else {
+        tokens.push({ text: ch, base: ch, letter: false, cand: -1 });
+        i++;
+      }
+    }
+    // مواضع المدّ: بين حرفين متصلين داخل الكلمة
+    var count = 0;
+    for (var k = 0; k < tokens.length - 1; k++) {
+      var a = tokens[k], b = tokens[k + 1];
+      if (!a.letter || !b.letter) continue;
+      if (!connects(a.base)) continue;
+      if (a.base === "ل" && LAM_ALEF.indexOf(b.base) >= 0) continue;
+      a.cand = count++;
+    }
+    return { tokens: tokens, count: count };
+  }
+
+  function balanceCounts(K, m) {
+    var base = Math.floor(K / m), rem = K % m;
+    var c = new Array(m);
+    for (var i = 0; i < m; i++) c[i] = base;
+    for (var r = 0; r < rem; r++) {
+      var idx = Math.floor((r + 0.5) * m / rem);
+      if (idx > m - 1) idx = m - 1;
+      c[idx]++;
+    }
+    return c;
+  }
+
+  function applyCounts(tokens, counts) {
+    var out = "";
+    for (var i = 0; i < tokens.length; i++) {
+      out += tokens[i].text;
+      var c = tokens[i].cand;
+      if (c >= 0 && counts[c] > 0) out += new Array(counts[c] + 1).join(KASHIDA);
+    }
+    return out;
+  }
+
+  /* قياس عرض نص داخل الشطر (يُعيد العرض بالبكسل) */
+  function measure(fit, str) {
+    fit.textContent = str;
+    return fit.getBoundingClientRect().width;
+  }
+
+  /* مدّ شطر واحد ليطابق العرض الهدف. يُعيد { width, ok } */
+  function stretchHemi(fit, text, targetW) {
+    fit.style.wordSpacing = "";
+    fit.textContent = text;
+    var natural = fit.getBoundingClientRect().width;
+    var tok = tokenize(text);
+    var m = tok.count;
+    if (natural >= targetW - 0.5) {
+      // أطول من الهدف أو مساوٍ له: لا مدّ
+      if (natural > targetW + 0.5) {
+        // احتياط: ضغط بسيط جدًا بمباعدة الكلمات إن أمكن
+        var sp = (text.match(/ /g) || []).length;
+        if (sp > 0) {
+          fit.style.wordSpacing = ((targetW - natural) / sp) + "px";
+        }
+      }
+      return { width: fit.getBoundingClientRect().width, ok: natural <= targetW + 1 };
+    }
+    if (m === 0) {
+      // لا توجد حروف قابلة للمدّ: مباعدة الكلمات
+      var spaces = (text.match(/ /g) || []).length;
+      var ws0 = 0;
+      if (spaces > 0) {
+        ws0 = (targetW - natural) / spaces;
+        fit.style.wordSpacing = ws0 + "px";
+      }
+      return { width: fit.getBoundingClientRect().width, ok: fit.getBoundingClientRect().width >= targetW - 1, ws: ws0 };
+    }
+
+    // بحث ثنائي عن عدد الكشيدات الكلي K الذي يقترب من الهدف
+    var maxK = m * MAX_PER_GAP;
+    var lo = 0, hi = maxK;
+    var bestK = 0, bestD = targetW - natural;
+    var guard = 0;
+    while (lo <= hi && guard++ < 40) {
+      var mid = (lo + hi) >> 1;
+      var w = measure(fit, applyCounts(tok.tokens, balanceCounts(mid, m)));
+      var d = targetW - w;
+      if (Math.abs(d) < Math.abs(bestD)) { bestD = d; bestK = mid; }
+      if (d > 0.05) lo = mid + 1;
+      else if (d < -0.05) hi = mid - 1;
+      else break;
+    }
+    // تحسين موضعي: إضافة/حذف كشيدة واحدة في أنسب موضع
+    var counts = balanceCounts(bestK, m);
+    var bestW = measure(fit, applyCounts(tok.tokens, counts));
+    for (var iter = 0; iter < 6 && Math.abs(targetW - bestW) > 0.3; iter++) {
+      var dir = bestW < targetW ? 1 : -1;
+      var cand = null, candW = bestW, candDiff = Math.abs(targetW - bestW);
+      for (var j = 0; j < m; j++) {
+        if (dir < 0 && counts[j] <= 0) continue;
+        if (dir > 0 && counts[j] >= MAX_PER_GAP) continue;
+        counts[j] += dir;
+        var wj = measure(fit, applyCounts(tok.tokens, counts));
+        counts[j] -= dir;
+        var dj = Math.abs(targetW - wj);
+        if (dj < candDiff - 0.05) { candDiff = dj; candW = wj; cand = j; }
+      }
+      if (cand == null) break;
+      counts[cand] += dir;
+      bestW = candW;
+    }
+    fit.textContent = applyCounts(tok.tokens, counts);
+
+    // ضبط دقيق أخير (أجزاء البكسل المتبقية بعد الكشيدة) بمباعدة الكلمات ضبطًا غير محسوس
+    var residual = targetW - bestW;
+    var ws = 0;
+    if (Math.abs(residual) > 0.12) {
+      var spCount = (text.match(/ /g) || []).length;
+      if (spCount > 0) {
+        ws = residual / spCount;
+        fit.style.wordSpacing = ws + "px";
+        bestW = fit.getBoundingClientRect().width;
+      }
+    }
+    var limited = (bestK >= maxK - 1) && (targetW - bestW > 1.5);
+    return { width: bestW, ok: residual <= 1.2, ws: ws, limited: limited };
+  }
+
+  /* ضبط كل أبيات الصفحة */
+  function justifyVerses(root) {
+    var groups = root.querySelectorAll(".tx-verses");
+    Array.prototype.forEach.call(groups, function (group) {
+      var bayts = Array.prototype.slice.call(group.querySelectorAll(".tx-bayt"));
+      if (!bayts.length) return;
+
+      // إعادة الضبط: العرض الكامل وحجم الخط الأساسي
+      group.style.fontSize = "";
+      bayts.forEach(function (b) {
+        b.style.width = "";
+        b.classList.remove("is-pair");
+        var hs = b.querySelectorAll(".tx-hemi");
+        Array.prototype.forEach.call(hs, function (h) { h.style.wordSpacing = ""; });
+        var fs = b.querySelectorAll(".tx-fit");
+        Array.prototype.forEach.call(fs, function (f) { f.textContent = f.dataset.text || ""; f.style.wordSpacing = ""; });
+      });
+
+      var baseFont = parseFloat(window.getComputedStyle(group).fontSize) || 20;
+      var containerW = bayts[0].getBoundingClientRect().width;
+      if (!containerW) return;
+
+      // 1) تصغير حجم المجموعة إن كانت أطول الأشطر أوسع من العمود
+      var maxNatural = 0;
+      bayts.forEach(function (b) {
+        var fs = b.querySelectorAll(".tx-fit");
+        Array.prototype.forEach.call(fs, function (f) {
+          f.textContent = f.dataset.text || "";
+          var w = f.getBoundingClientRect().width;
+          if (w > maxNatural) maxNatural = w;
+        });
+      });
+      if (maxNatural > containerW) {
+        var scale = containerW / maxNatural;
+        var newSize = Math.max(baseFont * scale * 0.995, 13);
+        group.style.fontSize = newSize + "px";
+      }
+
+      // 2) عرض عمود الشعر: عمود واحد تتساوى فيه حافتا كل بيت مع حافتي بقية الأبيات،
+      //    ويُمدّ بالكشيدة مدًّا معتدلًا (نحو ٣٠٪ فوق الطبيعي) بدل شده إلى كامل عرض الورقة.
+      var maxHigh = 0;
+      var pairs = [];
+      bayts.forEach(function (b) {
+        var s = b.querySelector(".tx-hemi--sadr .tx-fit");
+        var a = b.querySelector(".tx-hemi--ajz .tx-fit");
+        if (!s) return;
+        var wS = s.getBoundingClientRect().width;
+        if (!a) { pairs.push({ b: b, s: s, a: null, wS: wS, wA: 0 }); return; }
+        var wA = a.getBoundingClientRect().width;
+        var high = Math.max(wS, wA);
+        if (high > maxHigh) maxHigh = high;
+        pairs.push({ b: b, s: s, a: a, wS: wS, wA: wA });
+      });
+      if (!pairs.length) return;
+      var T = Math.min(containerW, Math.max(maxHigh * 1.3, containerW * 0.56, maxHigh + 8));
+
+      // 3) مدّ الأشطر إلى عرض العمود T
+      pairs.forEach(function (p) {
+        var b = p.b;
+        b.style.width = T + "px";
+        b.style.marginInline = "auto";
+        b.classList.add("is-col");
+        if (!p.a) return; // شطر مفرد: يبقى في عموده بلا مدّ
+        var naturalHigh = Math.max(measurePlain(p.s, p.s.dataset.text), measurePlain(p.a, p.a.dataset.text));
+        var r1 = stretchHemi(p.s, p.s.dataset.text, T);
+        var r2 = stretchHemi(p.a, p.a.dataset.text, T);
+        // إن كان البيت قصيرًا جدًا أو بلا مواضع مدّ كافية، نوافق بين شطريه على عرضهما الطبيعي
+        // مع بقاء توسيطه في العمود، بدل شدهما شدًّا مبالغًا فيه
+        if ((r1.limited || r2.limited) && naturalHigh < T * 0.86) {
+          p.b.classList.add("is-pair");
+          p.b.style.width = naturalHigh + "px";
+          stretchHemi(p.s, p.s.dataset.text, naturalHigh);
+          stretchHemi(p.a, p.a.dataset.text, naturalHigh);
+        }
+      });
+    });
+  }
+
+  var _measureCache = {};
+  function measurePlain(fit, text) {
+    fit.style.wordSpacing = "";
+    fit.textContent = text;
+    return fit.getBoundingClientRect().width;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* بناء عناصر الصفحة                                                   */
+  /* ------------------------------------------------------------------ */
+  function isBasmala(text) {
+    var t = String(text || "").replace(/[\u064B-\u065F\u0670\u0640]/g, "").trim();
+    return t.length <= 40 && /^بسم\s+الله/.test(t) && /الرحمن|الرحيم/.test(t);
+  }
+
+  function renderBlocks(root, blocks) {
+    root.innerHTML = "";
+    var i = 0, n = blocks.length;
+    var prevKind = "";
+    while (i < n) {
+      var b = blocks[i] || {};
+      var t = b.type;
+      if (t === "verse") {
+        // مجموعة أبيات متتالية
+        var group = el("div", "tx-verses");
+        while (i < n && blocks[i] && blocks[i].type === "verse") {
+          var v = blocks[i];
+          var bayt = el("div", "tx-bayt");
+          var sadr = el("div", "tx-hemi tx-hemi--sadr");
+          var fs = el("span", "tx-fit", v.sadr || "");
+          fs.dataset.text = v.sadr || "";
+          fs.setAttribute("dir", "rtl");
+          sadr.appendChild(fs);
+          bayt.appendChild(sadr);
+          if (v.ajz && String(v.ajz).trim()) {
+            var ajz = el("div", "tx-hemi tx-hemi--ajz");
+            var fa = el("span", "tx-fit", v.ajz);
+            fa.dataset.text = v.ajz;
+            fa.setAttribute("dir", "rtl");
+            ajz.appendChild(fa);
+            bayt.appendChild(ajz);
+          } else {
+            bayt.classList.add("tx-bayt--single");
+          }
+          group.appendChild(bayt);
+          i++;
+        }
+        root.appendChild(group);
+        prevKind = "other";
+        continue;
+      }
+      if (t === "heading" && isBasmala(b.text)) {
+        // البسملة: سطر افتتاحي مميز بلا زخرفة عنوان ثقيلة
+        root.appendChild(el("p", "tx-basmala", b.text || ""));
+        prevKind = "basmala";
+      } else if (t === "heading") {
+        var lvl = Math.max(1, Math.min(3, +b.level || 1));
+        // عنوانان متتاليان بمستوى 1: الثاني عنوان فرعي حتى لا تتكرر الزخرفة والمستوى
+        if (lvl === 1 && prevKind === "heading") lvl = 2;
+        root.appendChild(el("h3", "tx-heading tx-heading--" + lvl, b.text || ""));
+        prevKind = "heading";
+      } else if (t === "prose") {
+        root.appendChild(el("p", "tx-prose", b.text || ""));
+      } else if (t === "quran") {
+        var q = el("div", "tx-quran");
+        q.appendChild(el("p", "tx-quran__text", b.text || ""));
+        if (b.ref) q.appendChild(el("span", "tx-quran__ref", b.ref));
+        root.appendChild(q);
+      } else if (t === "hadith") {
+        var h = el("div", "tx-hadith");
+        h.appendChild(el("p", "tx-hadith__text", b.text || ""));
+        if (b.ref) h.appendChild(el("span", "tx-hadith__ref", b.ref));
+        root.appendChild(h);
+      } else if (t === "dua") {
+        var d = el("div", "tx-dua");
+        d.appendChild(el("p", "tx-dua__text", b.text || ""));
+        root.appendChild(d);
+      } else if (t === "dhikr") {
+        var z = el("div", "tx-dhikr");
+        z.appendChild(el("p", "tx-dhikr__text", b.text || ""));
+        if (b.repeat) z.appendChild(el("span", "tx-dhikr__repeat", b.repeat));
+        root.appendChild(z);
+      } else if (t === "quote") {
+        root.appendChild(el("blockquote", "tx-quote", b.text || ""));
+      } else if (t === "note") {
+        root.appendChild(el("p", "tx-note", b.text || ""));
+      } else if (t === "tocrow") {
+        var row = el("div", "tx-tocrow");
+        row.appendChild(el("span", "tx-tocrow__title", b.title || ""));
+        row.appendChild(el("span", "tx-tocrow__dots"));
+        row.appendChild(el("span", "tx-tocrow__page", b.page != null ? String(b.page) : ""));
+        root.appendChild(row);
+      } else if (t === "ornament") {
+        var orn = el("div", "tx-ornament");
+        orn.setAttribute("aria-hidden", "true");
+        orn.innerHTML = "<i></i><svg viewBox='0 0 24 24' width='18' height='18' aria-hidden='true'><path d='M12 1.5l2.6 6.4 6.9.5-5.3 4.4 1.7 6.7L12 15.8l-5.9 3.7 1.7-6.7L2.5 8.4l6.9-.5z' fill='currentColor'/></svg><i></i>";
+        root.appendChild(orn);
+      } else if (b.text) {
+        root.appendChild(el("p", "tx-prose", b.text));
+      }
+      if (t !== "heading") prevKind = "other";
+      i++;
+    }
+  }
+
+  /* نقطة الدخول: تعبئة حاوية الصفحة بمحتوى الصفحة */
+  function render(container, page, opts) {
+    opts = opts || {};
+    if (!page || !Array.isArray(page.blocks) || !page.blocks.length) return false;
+    container.innerHTML = "";
+    var paper = el("article", "tx-paper");
+    paper.setAttribute("dir", "rtl");
+    paper.setAttribute("lang", "ar");
+    paper.setAttribute("aria-label", opts.label || "نص الصفحة");
+    var body = el("div", "tx-body");
+    renderBlocks(body, page.blocks);
+    paper.appendChild(body);
+    // خاتمة الصفحة ورقمها المطبوع
+    var foot = el("div", "tx-foot");
+    var orn = el("span", "tx-foot__orn");
+    orn.setAttribute("aria-hidden", "true");
+    orn.innerHTML = "<i></i><b>✦</b><i></i>";
+    foot.appendChild(orn);
+    if (page.printed != null && String(page.printed).trim() !== "") {
+      var pn = String(page.printed);
+      var label = /[0-9]/.test(pn) ? ar(pn) : pn;
+      foot.appendChild(el("span", "tx-foot__page", "ص " + label));
+    }
+    paper.appendChild(foot);
+    container.appendChild(paper);
+
+    // الانتظار قليلًا حتى تُطبَّق الأنماط ثم ضبط الأبيات
+    justifyVerses(container);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () {
+        if (container.isConnected) justifyVerses(container);
+      });
+    }
+    if (opts.afterLayout) opts.afterLayout(paper);
+    return true;
+  }
+
+  function relayout(container) {
+    if (!container) return;
+    justifyVerses(container);
+  }
+
+  window.RIFAE_TYPESET = {
+    render: render,
+    relayout: relayout,
+    justify: justifyVerses,
+    getPage: function (pdf) {
+      var T = window.RIFAE_TEXT;
+      if (!T || !T.pages) return null;
+      return T.pages[String(pdf)] || T.pages[pdf] || null;
+    },
+    hasPage: function (pdf) {
+      var p = this.getPage(pdf);
+      return !!(p && p.blocks && p.blocks.length);
+    }
+  };
+})();

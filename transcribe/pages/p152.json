@@ -1,0 +1,19 @@
+{
+  "pdf": 152,
+  "printed": 54,
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "فهرست" },
+    { "type": "tocrow", "title": "مقدمة", "page": "٣" },
+    { "type": "tocrow", "title": "الفصل الأول : في الغزل وشكوى الغرام", "page": "٧" },
+    { "type": "tocrow", "title": "الفصل الثاني : في التحذير من هوى النفس", "page": "١١" },
+    { "type": "tocrow", "title": "الفصل الثالث : في مدح النبي ﷺ", "page": "١٦" },
+    { "type": "tocrow", "title": "الفصل الرابع : في مولده ﷺ", "page": "٢٤" },
+    { "type": "tocrow", "title": "الفصل الخامس : في معجزاته ﷺ", "page": "٢٨" },
+    { "type": "tocrow", "title": "الفصل السادس : في شرف القرآن ومدحه", "page": "٣٢" },
+    { "type": "tocrow", "title": "الفصل السابع : في إسرائه ومعراجه ﷺ", "page": "٣٦" },
+    { "type": "tocrow", "title": "الفصل الثامن : في جهاد النبي ﷺ", "page": "٤٠" },
+    { "type": "tocrow", "title": "الفصل التاسع : في التوسل بالنبي ﷺ", "page": "٤٧" },
+    { "type": "tocrow", "title": "الفصل العاشر : في المناجاة وعرض الحاجات", "page": "٥٠" },
+    { "type": "tocrow", "title": "الفهرس", "page": "٥٤" }
+  ]
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream_soft</item>
+        <item name="android:statusBarColor">@color/green_deep</item>
+        <item name="android:navigationBarColor">@color/green_deep</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/gold</item>
+        <item name="android:colorPrimary">@color/green_deep</item>
+        <item name="android:colorPrimaryDark">@color/green_deep</item>
+    </style>
+</resources>
