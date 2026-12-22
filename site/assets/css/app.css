@@ -2148,7 +2148,7 @@ body.reader-open .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
     height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 999px 999px 10px 10px;
+    border-radius: 999px 999px 14px 14px; /* استدارة خفيفة للزاويتين السفليتين لمؤشر التبويب المختار */
     transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out);
   }
   .tabbar a .icon { width: 22px; height: 22px; }
@@ -2391,7 +2391,7 @@ body.reader-open .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
    ويبقى الشريط السفلي لعنوان الباب وشريط التمرير فقط */
 .reader[data-mode="text"] .reader__zone {
   display: block;
-  width: 10%;
+  width: 20%;
   z-index: 3;
   touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
@@ -2814,6 +2814,7 @@ body.reader-open .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 
 /* أبيات الشعر: كل شطر في سطر، والمدّ بالكشيدة حتى تتساوى الحافتان */
 .tx-verses {
+  position: relative;
   margin: 1.15em 0 1.35em;
   font-family: var(--font-naskh);
   font-size: 1.32em;
@@ -2846,6 +2847,16 @@ body.reader-open .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   font-variant-ligatures: normal;
 }
 .tx-bayt--single .tx-hemi { text-align: center; white-space: normal; }
+/* عنصر قياس الكشيدة: خارج التدفّق فلا يؤثر في الصفحة ولا يستدعي إعادة تخطيطها */
+.tx-measure {
+  position: absolute !important;
+  left: -99999px !important;
+  top: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  contain: layout style;
+  white-space: nowrap;
+}
 
 /* صفوف الفهرس */
 .tx-tocrow {
@@ -3198,3 +3209,59 @@ body.reader-open .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   text-align-last: right;
 }
 .fn-note__empty { font-size: 0.95rem; line-height: 1.9; color: var(--grey); }
+
+/* ==========================================================================
+   حركات سلسة بأسلوب iOS: ease-out شديد النعومة للنوافذ والقوائم والشاشات
+   ========================================================================== */
+:root {
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-ios-soft: cubic-bezier(0.25, 0.9, 0.3, 1);
+  --ease-ios-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(22px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheetInMobile {
+  from { opacity: 0.35; transform: translateY(100%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sheetOut {
+  to { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+@keyframes sheetOutMobile {
+  to { opacity: 0.3; transform: translateY(100%); }
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pickIn {
+  from { opacity: 0; transform: translateY(9px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* النوافذ المنبثقة (الأوراق السفلية على الجوال والبطاقات على سطح المكتب) */
+.sheet[open] { animation: sheetIn 0.44s var(--ease-ios) both; }
+.sheet[open]::backdrop { animation: fadeIn 0.32s var(--ease-ios-soft) both; }
+.sheet.is-closing { animation: sheetOut 0.22s var(--ease-ios-in) both; pointer-events: none; }
+.sheet.is-closing::backdrop { animation: fadeOut 0.2s ease both; }
+@media (max-width: 600px) {
+  .sheet[open] { animation: sheetInMobile 0.52s var(--ease-ios) both; }
+  .sheet.is-closing { animation: sheetOutMobile 0.27s var(--ease-ios-in) both; }
+}
+
+/* الخيارات والقوائم التي تظهر */
+.pick__item { animation: pickIn 0.42s var(--ease-ios) both; }
+.pick__item:active { transition-duration: 0.06s; }
+.reader__mode, .seg-btn, .chip, .toc-row, .theme-option, .search-hit { transition-timing-function: var(--ease-ios); }
+
+/* الانتقال بين شاشات التطبيق */
+.view.view-enter { animation: viewIn 0.44s var(--ease-ios) both; }
+
+/* تقليب صفحات القارئ */
+.reader__page.anim-next { animation: pageNext 0.34s var(--ease-ios) both; }
+.reader__page.anim-prev { animation: pagePrev 0.34s var(--ease-ios) both; }

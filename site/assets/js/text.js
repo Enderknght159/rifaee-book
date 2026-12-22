@@ -126,40 +126,44 @@
     return out;
   }
 
-  /* قياس عرض نص داخل الشطر (يُعيد العرض بالبكسل) */
+  /* قياس عرض نص داخل الشطر (يُعيد العرض بالبكسل) — textContent أسرع عندما لا توجد حواشٍ */
   function measure(fit, html) {
-    fit.innerHTML = html;
+    if (html.indexOf("<span") < 0) fit.textContent = html;
+    else fit.innerHTML = html;
     return fit.getBoundingClientRect().width;
   }
 
-  /* مدّ شطر واحد ليطابق العرض الهدف. يُعيد { width, ok } */
-  function stretchHemi(fit, text, targetW) {
+  /* مدّ شطر واحد ليطابق العرض الهدف. القياس يتم في عنصر قياس منفصل خارج التدفّق
+     (حتى لا يُعاد تخطيط الصفحة كلها مع كل تجربة كشيدة). يُعيد { width, ok } */
+  function stretchHemi(fit, text, targetW, ms) {
     curPage = +fit.dataset.page || curPage;
-    fit.style.wordSpacing = "";
-    fit.innerHTML = fnHTML(text);
-    var natural = fit.getBoundingClientRect().width;
+    ms.dataset.page = fit.dataset.page || "";
+    ms.style.wordSpacing = "";
+    var natural = measure(ms, fnHTML(text));
     var tok = tokenize(text);
     var m = tok.count;
     if (natural >= targetW - 0.5) {
       // أطول من الهدف أو مساوٍ له: لا مدّ
+      var wsA = "";
       if (natural > targetW + 0.5) {
-        // احتياط: ضغط بسيط جدًا بمباعدة الكلمات إن أمكن
+        // احتياط: ضغط بسيط جدًا بمباعدة الكلمات إن أمكن (بحد أقصى ضئيل حتى لا تتقارب الكلمات)
         var sp = (text.match(/ /g) || []).length;
-        if (sp > 0) {
-          fit.style.wordSpacing = ((targetW - natural) / sp) + "px";
-        }
+        if (sp > 0) wsA = Math.max(-2, (targetW - natural) / sp) + "px";
       }
-      return { width: fit.getBoundingClientRect().width, ok: natural <= targetW + 1 };
+      ms.style.wordSpacing = wsA;
+      fit.innerHTML = fnHTML(text);
+      fit.style.wordSpacing = wsA;
+      return { width: wsA ? natural + (targetW - natural) : natural, ok: natural <= targetW + 1 };
     }
     if (m === 0) {
       // لا توجد حروف قابلة للمدّ: مباعدة الكلمات
       var spaces = (text.match(/ /g) || []).length;
       var ws0 = 0;
-      if (spaces > 0) {
-        ws0 = (targetW - natural) / spaces;
-        fit.style.wordSpacing = ws0 + "px";
-      }
-      return { width: fit.getBoundingClientRect().width, ok: fit.getBoundingClientRect().width >= targetW - 1, ws: ws0 };
+      if (spaces > 0) ws0 = (targetW - natural) / spaces;
+      fit.innerHTML = fnHTML(text);
+      fit.style.wordSpacing = ws0 ? ws0 + "px" : "";
+      var w0 = ws0 ? measure(ms, fnHTML(text)) : natural;
+      return { width: w0, ok: w0 >= targetW - 1, ws: ws0 };
     }
 
     // بحث ثنائي عن عدد الكشيدات الكلي K الذي يقترب من الهدف
@@ -169,24 +173,27 @@
     var guard = 0;
     while (lo <= hi && guard++ < 40) {
       var mid = (lo + hi) >> 1;
-      var w = measure(fit, applyCounts(tok.tokens, balanceCounts(mid, m)));
+      var w = measure(ms, applyCounts(tok.tokens, balanceCounts(mid, m)));
       var d = targetW - w;
       if (Math.abs(d) < Math.abs(bestD)) { bestD = d; bestK = mid; }
       if (d > 0.05) lo = mid + 1;
       else if (d < -0.05) hi = mid - 1;
       else break;
     }
-    // تحسين موضعي: إضافة/حذف كشيدة واحدة في أنسب موضع
+    // تحسين موضعي سريع: نجرّب مواضع مرشّحة قليلة فقط (كل ما تبقّى يُضبط بمباعدة كلمات غير محسوسة)
     var counts = balanceCounts(bestK, m);
-    var bestW = measure(fit, applyCounts(tok.tokens, counts));
-    for (var iter = 0; iter < 6 && Math.abs(targetW - bestW) > 0.3; iter++) {
+    var bestW = measure(ms, applyCounts(tok.tokens, counts));
+    var residual0 = Math.abs(targetW - bestW);
+    var maxIter = residual0 > 6 ? 4 : (residual0 > 1.2 ? 2 : 0);
+    var step = Math.max(1, Math.floor(m / 6));
+    for (var iter = 0; iter < maxIter && Math.abs(targetW - bestW) > 1.2; iter++) {
       var dir = bestW < targetW ? 1 : -1;
       var cand = null, candW = bestW, candDiff = Math.abs(targetW - bestW);
-      for (var j = 0; j < m; j++) {
+      for (var j = iter % step; j < m; j += step) {
         if (dir < 0 && counts[j] <= 0) continue;
         if (dir > 0 && counts[j] >= MAX_PER_GAP) continue;
         counts[j] += dir;
-        var wj = measure(fit, applyCounts(tok.tokens, counts));
+        var wj = measure(ms, applyCounts(tok.tokens, counts));
         counts[j] -= dir;
         var dj = Math.abs(targetW - wj);
         if (dj < candDiff - 0.05) { candDiff = dj; candW = wj; cand = j; }
@@ -195,7 +202,7 @@
       counts[cand] += dir;
       bestW = candW;
     }
-    fit.innerHTML = applyCounts(tok.tokens, counts);
+    var finalHTML = applyCounts(tok.tokens, counts);
 
     // ضبط دقيق أخير (أجزاء البكسل المتبقية بعد الكشيدة) بمباعدة الكلمات ضبطًا غير محسوس
     var residual = targetW - bestW;
@@ -204,10 +211,12 @@
       var spCount = (text.match(/ /g) || []).length;
       if (spCount > 0) {
         ws = residual / spCount;
-        fit.style.wordSpacing = ws + "px";
-        bestW = fit.getBoundingClientRect().width;
+        ms.style.wordSpacing = ws + "px";
+        bestW = measure(ms, finalHTML);
       }
     }
+    fit.innerHTML = finalHTML;
+    fit.style.wordSpacing = ws ? ws + "px" : "";
     var limited = (bestK >= maxK - 1) && (targetW - bestW > 1.5);
     return { width: bestW, ok: residual <= 1.2, ws: ws, limited: limited };
   }
@@ -218,6 +227,17 @@
     Array.prototype.forEach.call(groups, function (group) {
       var bayts = Array.prototype.slice.call(group.querySelectorAll(".tx-bayt"));
       if (!bayts.length) return;
+
+      // عنصر قياس منفصل خارج التدفّق: قياس سريع لا يعيد تخطيط الصفحة مع كل تجربة
+      var ms = group.querySelector(".tx-measure");
+      if (!ms) {
+        ms = document.createElement("span");
+        ms.className = "tx-fit tx-measure";
+        ms.setAttribute("aria-hidden", "true");
+        ms.setAttribute("dir", "rtl");
+        group.appendChild(ms);
+      }
+      ms.style.wordSpacing = "";
 
       // إعادة الضبط: العرض الكامل وحجم الخط الأساسي
       group.style.fontSize = "";
@@ -240,8 +260,8 @@
         var fs = b.querySelectorAll(".tx-fit");
         Array.prototype.forEach.call(fs, function (f) {
           curPage = +f.dataset.page || 0;
-          f.innerHTML = fnHTML(f.dataset.text || "");
-          var w = f.getBoundingClientRect().width;
+          ms.dataset.page = f.dataset.page || "";
+          var w = measure(ms, fnHTML(f.dataset.text || ""));
           if (w > maxNatural) maxNatural = w;
         });
       });
@@ -267,7 +287,8 @@
         pairs.push({ b: b, s: s, a: a, wS: wS, wA: wA });
       });
       if (!pairs.length) return;
-      var T = Math.min(containerW, Math.max(maxHigh * 1.3, containerW * 0.56, maxHigh + 8));
+      // مدّ معتدل: 10٪ فقط فوق أطول شطر (الباقي كشيدة قليلة توزَّع على المواضع)
+      var T = Math.min(containerW, Math.max(maxHigh * 1.1, containerW * 0.56, maxHigh + 5));
 
       // 3) مدّ الأشطر إلى عرض العمود T
       pairs.forEach(function (p) {
@@ -276,27 +297,30 @@
         b.style.marginInline = "auto";
         b.classList.add("is-col");
         if (!p.a) return; // شطر مفرد: يبقى في عموده بلا مدّ
-        var naturalHigh = Math.max(measurePlain(p.s, p.s.dataset.text), measurePlain(p.a, p.a.dataset.text));
-        var r1 = stretchHemi(p.s, p.s.dataset.text, T);
-        var r2 = stretchHemi(p.a, p.a.dataset.text, T);
-        // إن كان البيت قصيرًا جدًا أو بلا مواضع مدّ كافية، نوافق بين شطريه على عرضهما الطبيعي
-        // مع بقاء توسيطه في العمود، بدل شدهما شدًّا مبالغًا فيه
-        if ((r1.limited || r2.limited) && naturalHigh < T * 0.86) {
+        curPage = +p.s.dataset.page || curPage;
+        ms.dataset.page = p.s.dataset.page || "";
+        var natS = measurePlain(ms, p.s.dataset.text);
+        var natA = measurePlain(ms, p.a.dataset.text, p.a.dataset.page);
+        var naturalHigh = Math.max(natS, natA);
+        var r1 = stretchHemi(p.s, p.s.dataset.text, T, ms);
+        var r2 = stretchHemi(p.a, p.a.dataset.text, T, ms);
+        // إن كان البيت قصيرًا أو نفدت مواضع الكشيدة (فسيحتاج مباعدة كلمات محسوسة)،
+        // نوافق بين شطريه على عرضهما الطبيعي مع بقاء توسيطه في العمود
+        if ((r1.limited || r2.limited || r1.ws > 1 || r2.ws > 1) && naturalHigh < T - 2) {
           p.b.classList.add("is-pair");
           p.b.style.width = naturalHigh + "px";
-          stretchHemi(p.s, p.s.dataset.text, naturalHigh);
-          stretchHemi(p.a, p.a.dataset.text, naturalHigh);
+          stretchHemi(p.s, p.s.dataset.text, naturalHigh, ms);
+          stretchHemi(p.a, p.a.dataset.text, naturalHigh, ms);
         }
       });
     });
   }
 
-  var _measureCache = {};
-  function measurePlain(fit, text) {
-    curPage = +fit.dataset.page || curPage;
-    fit.style.wordSpacing = "";
-    fit.innerHTML = fnHTML(text);
-    return fit.getBoundingClientRect().width;
+  function measurePlain(ms, text, page) {
+    if (page != null) { ms.dataset.page = page; curPage = +page || curPage; }
+    else curPage = +ms.dataset.page || curPage;
+    ms.style.wordSpacing = "";
+    return measure(ms, fnHTML(text));
   }
 
   /* ------------------------------------------------------------------ */
@@ -457,7 +481,8 @@
       foot.insertBefore(nb, foot.firstChild);
     }
     container._fnNotes = { notes: notes, orphans: orphans };
-    if (document.fonts && document.fonts.ready) {
+    // لا نعيد الضبط بعد اكتمال الخطوط إلا إذا لم تكن محمّلة بعد وقت البناء الأول
+    if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) {
       document.fonts.ready.then(function () {
         if (container.isConnected) justifyVerses(container);
       });

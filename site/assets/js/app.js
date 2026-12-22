@@ -1057,10 +1057,11 @@
       readerImg.onerror = null;
       readerImg.removeAttribute("src");
       readerText.hidden = false;
+      // يبدأ الأنيميشن فورًا قبل بناء النص، حتى لا يتأخر ظهور الحركة أثناء التجهيز
+      if (opts.animate && !skipAnim) animatePage(dir);
       var printedLabel = unitPrintLabel(unit);
       TS.render(readerText, unit, { label: sec.title + " — " + subText, printedLabel: printedLabel });
       readerPage.classList.add("is-loaded");
-      if (opts.animate && !skipAnim) animatePage(dir);
     } else {
       readerText.hidden = true;
       readerText.innerHTML = "";
@@ -1222,12 +1223,32 @@
   /* ------------------------------------------------------------------ */
   /* نوافذ الحوار                                                        */
   /* ------------------------------------------------------------------ */
+  /* إغلاق ناعم للنوافذ المنبثقة (حركة خروج ثم إغلاق فعلي) */
+  function closeDialogAnimated(dlg) {
+    if (!dlg || !dlg.open || dlg.classList.contains("is-closing")) return;
+    if (prefersReduced()) { try { dlg.close(); } catch (e) { /* تجاهل */ } return; }
+    dlg.classList.add("is-closing");
+    var done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      dlg.classList.remove("is-closing");
+      try { dlg.close(); } catch (e) { /* تجاهل */ }
+    }
+    dlg.addEventListener("animationend", function onEnd(ev) {
+      if (ev.target !== dlg) return;
+      dlg.removeEventListener("animationend", onEnd);
+      finish();
+    });
+    setTimeout(finish, 340);
+  }
+
   /* قائمة أبواب الكتاب (تُستخدم في نافذة الانتقال وفي قائمة العنوان أسفل القارئ) */
   function pickListHTML(bookId, currentUnitId) {
     return unitsOfBook(bookId).map(function (u, i) {
       var r = unitPrintLabel(u);
       var cur = u.id === currentUnitId;
-      return '<button type="button" class="pick__item' + (cur ? " is-current" : "") + '" role="option" aria-selected="' + (cur ? "true" : "false") + '" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
+      return '<button type="button" style="animation-delay:' + (Math.min(i, 9) * 26) + 'ms" class="pick__item' + (cur ? " is-current" : "") + '" role="option" aria-selected="' + (cur ? "true" : "false") + '" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
         '<span class="pick__num" aria-hidden="true">' + ar(i + 1) + '</span>' +
         '<span class="pick__title">' + esc(u.title) + '</span>' +
         (r ? '<span class="pick__meta">ص ' + r + '</span>' : '') +
@@ -1267,9 +1288,9 @@
     // قائمة الأبواب والأوراد المخصصة (بدل القائمة المنسدلة الافتراضية)
     var pickBox = $("#jumpChapter");
     if (pickBox) {
-      pickBox.innerHTML = unitsOfBook(book.id).map(function (u) {
+      pickBox.innerHTML = unitsOfBook(book.id).map(function (u, i) {
         var r = unitPrintLabel(u);
-        return '<button type="button" class="pick__item" role="option" aria-selected="false" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
+        return '<button type="button" style="animation-delay:' + (Math.min(i, 8) * 22) + 'ms" class="pick__item" role="option" aria-selected="false" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
           '<span class="pick__title">' + esc(u.title) + '</span>' +
           (r ? '<span class="pick__meta">ص ' + r + '</span>' : '') +
           '</button>';
@@ -1305,7 +1326,7 @@
     if (unitIdOpt) {
       var u = unitById(unitIdOpt);
       if (u) {
-        $("#jumpDialog").close();
+        closeDialogAnimated($("#jumpDialog"));
         state.reader.activeWird = null;
         goToPage(u.startPdf, "none", false, u.id);
         return;
@@ -1320,7 +1341,7 @@
       return;
     }
     var pdf = val + (book.id === "awrad" ? 2 : 98);
-    $("#jumpDialog").close();
+    closeDialogAnimated($("#jumpDialog"));
     state.reader.activeWird = null;
     goToPage(pdf, "none", false);
   }
@@ -1416,7 +1437,13 @@
     var footer = $("#footer");
     if (footer) footer.hidden = view === "home" ? false : true;
     var panel = $('.view[data-view="' + view + '"]');
-    if (panel) requestAnimationFrame(function () { initReveals(panel); });
+    if (panel) {
+      // أنيميشن دخول الشاشة (ease-out ناعم) ثم إظهار العناصر تدريجيًا
+      panel.classList.remove("view-enter");
+      void panel.offsetWidth;
+      panel.classList.add("view-enter");
+      requestAnimationFrame(function () { initReveals(panel); });
+    }
   }
 
   function handleRoute() {
@@ -1566,7 +1593,7 @@
           if (pu) {
             state.reader.activeWird = null;
             var td = $("#titlesDialog");
-            if (td) td.close();
+            if (td) closeDialogAnimated(td);
             goToPage(pu.startPdf, "none", false, pu.id);
           }
           return;
@@ -1599,9 +1626,29 @@
       }
       // النقر على خلفية نافذة الحوار يغلقها
       if (e.target && e.target.tagName === "DIALOG" && e.target.classList.contains("sheet")) {
-        e.target.close();
+        closeDialogAnimated(e.target);
       }
     });
+
+    /* إغلاق النوافذ بحركة ناعمة: أزرار الإغلاق/الإرسال، ومفتاح Esc */
+    document.addEventListener("submit", function (e) {
+      var f = e.target;
+      if (f && f.tagName === "FORM" && f.closest) {
+        var d = f.closest("dialog.sheet");
+        if (d) {
+          e.preventDefault();
+          if (f.id === "jumpForm") submitJump(null);
+          else closeDialogAnimated(d);
+        }
+      }
+    }, true);
+    document.addEventListener("cancel", function (e) {
+      var d = e.target;
+      if (d && d.tagName === "DIALOG" && d.classList.contains("sheet")) {
+        e.preventDefault();
+        closeDialogAnimated(d);
+      }
+    }, true);
 
     /* لوحة المفاتيح داخل حبّات السبحة */
     $("#todayPanel").addEventListener("keydown", function (e) {
@@ -1641,16 +1688,16 @@
     var resetBtn = $("#resetDataBtn");
     if (resetBtn) resetBtn.addEventListener("click", function () { $("#confirmDialog").showModal(); });
     var confirmCancel = $("#confirmCancel");
-    if (confirmCancel) confirmCancel.addEventListener("click", function () { $("#confirmDialog").close(); });
+    if (confirmCancel) confirmCancel.addEventListener("click", function () { closeDialogAnimated($("#confirmDialog")); });
     var confirmReset = $("#confirmReset");
     if (confirmReset) confirmReset.addEventListener("click", function () {
-      $("#confirmDialog").close();
+      closeDialogAnimated($("#confirmDialog"));
       resetAllData();
     });
 
     /* الانتقال إلى صفحة */
     $("#jumpForm").addEventListener("submit", submitJump);
-    $("#jumpCancel").addEventListener("click", function () { $("#jumpDialog").close(); });
+    $("#jumpCancel").addEventListener("click", function () { closeDialogAnimated($("#jumpDialog")); });
     $("#jumpMinus").addEventListener("click", function () { stepJump(-1); });
     $("#jumpPlus").addEventListener("click", function () { stepJump(1); });
     $("#jumpInput").addEventListener("input", function () { $("#jumpError").hidden = true; });
@@ -1670,7 +1717,7 @@
     });
     /* اختيار بابٍ من القوائم المخصصة (قائمة العنوان أسفل القارئ، أو نافذة الانتقال) */
     var titlesClose = $("#titlesClose");
-    if (titlesClose) titlesClose.addEventListener("click", function () { $("#titlesDialog").close(); });
+    if (titlesClose) titlesClose.addEventListener("click", function () { closeDialogAnimated($("#titlesDialog")); });
 
     /* شريط التنقل: بين وحدات النص (تقسيمة الفهرس) في وضع النص، وبين الصفحات المطبوعة في وضع الأصل */
     if (pageSlider) {
@@ -1830,9 +1877,9 @@
       }
       if (prefersReduced() || !d.W) { finish(); return; }
       var target = complete ? (d.dir === "next" ? d.W : -d.W) : 0;
-      readerPage.style.transition = "transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1)";
+      readerPage.style.transition = "transform 0.36s cubic-bezier(0.32, 0.72, 0, 1)";
       readerPage.style.transform = "translate3d(" + target + "px,0,0)";
-      d.timer = setTimeout(finish, 260);
+      d.timer = setTimeout(finish, 400);
       readerPage.addEventListener("transitionend", function onEnd(ev) {
         if (ev.target !== readerPage || ev.propertyName !== "transform") return;
         readerPage.removeEventListener("transitionend", onEnd);

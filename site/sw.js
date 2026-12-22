@@ -1,5 +1,5 @@
 /* عامل الخدمة لتطبيق «الأوراد المختارة» — تخزين مؤقت للعمل دون اتصال */
-var CACHE = "rifaee-book-v7";
+var CACHE = "rifaee-book-v8";
 var CORE = [
   "./",
   "./index.html",
