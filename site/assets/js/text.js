@@ -13,6 +13,8 @@
   /* الحروف التي تتصل بما بعدها */
   var CONNECT_FWD = "بتثنيهكلمعغفقشصضطظجحخسئىپچژگک";
   var LAM_ALEF = "اأإآٱ";
+  /* سياق الصفحة الحالية أثناء البناء (لربط رقم الحاشية بصفحته المصدر) */
+  var curPage = 0, basePage = 0, referencedFn = null;
 
   function isLetter(ch) { return LETTER_RE.test(ch); }
   function connects(ch) { return CONNECT_FWD.indexOf(ch) >= 0; }
@@ -21,6 +23,18 @@
     var e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
+    return e;
+  }
+  function escHTML(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  /* عنصر نصّي تُحوَّل فيه أرقام الحاشية (١) إلى مراجع صغيرة مرتفعة */
+  function elHTML(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.innerHTML = fnHTML(text);
     return e;
   }
 
@@ -51,7 +65,36 @@
       if (a.base === "ل" && LAM_ALEF.indexOf(b.base) >= 0) continue;
       a.cand = count++;
     }
+    markFootnotes(tokens);
     return { tokens: tokens, count: count };
+  }
+
+  /* أرقام الحاشية: مجموعة بين قوسين تحوي رقمًا واحدًا فقط مثل (١) أو (٣) — أولوية أولى
+     في التنسيق قبل أي نمط آخر: تُغلَّف بـ <span class="fn"> فتُعرض أصغر من النص ومرتفعة. */
+  var DIGIT_CHAR_RE = /[\u0660-\u0669]|[0-9]/;
+  function markFootnotes(tokens) {
+    var n = tokens.length;
+    for (var i = 0; i < n; i++) {
+      var j = i, hasL = false;
+      if (tokens[j].text === "\u2066") { hasL = true; j++; }
+      if (j >= n || tokens[j].text !== "(") continue;
+      j++;
+      if (j >= n || tokens[j].text.length !== 1 || !DIGIT_CHAR_RE.test(tokens[j].text)) continue;
+      var fnDigit = tokens[j].text;
+      j++;
+      if (j >= n || tokens[j].text !== ")") continue;
+      j++;
+      if (hasL && j < n && tokens[j].text === "\u2069") j++;
+      for (var k = i; k < j; k++) tokens[k].fn = (k === i ? "open" : (k === j - 1 ? "close" : "in"));
+      tokens[i].fnDigit = fnDigit;
+      i = j - 1;
+    }
+  }
+  function fnHTML(text) {
+    var tok = tokenize(String(text == null ? "" : text));
+    var zero = [];
+    for (var i = 0; i < tok.count; i++) zero.push(0);
+    return applyCounts(tok.tokens, zero);
   }
 
   function balanceCounts(K, m) {
@@ -69,23 +112,31 @@
   function applyCounts(tokens, counts) {
     var out = "";
     for (var i = 0; i < tokens.length; i++) {
-      out += tokens[i].text;
-      var c = tokens[i].cand;
+      var t = tokens[i];
+      if (t.fn === "open") {
+        var fid = curPage + "-" + t.fnDigit;
+        if (referencedFn) referencedFn[fid] = true;
+        out += '<span class="fn" data-fn="' + fid + '" role="button" tabindex="0" aria-label="حاشية (' + t.fnDigit + ')">';
+      }
+      out += escHTML(t.text);
+      var c = t.cand;
       if (c >= 0 && counts[c] > 0) out += new Array(counts[c] + 1).join(KASHIDA);
+      if (t.fn === "close") out += "</span>";
     }
     return out;
   }
 
   /* قياس عرض نص داخل الشطر (يُعيد العرض بالبكسل) */
-  function measure(fit, str) {
-    fit.textContent = str;
+  function measure(fit, html) {
+    fit.innerHTML = html;
     return fit.getBoundingClientRect().width;
   }
 
   /* مدّ شطر واحد ليطابق العرض الهدف. يُعيد { width, ok } */
   function stretchHemi(fit, text, targetW) {
+    curPage = +fit.dataset.page || curPage;
     fit.style.wordSpacing = "";
-    fit.textContent = text;
+    fit.innerHTML = fnHTML(text);
     var natural = fit.getBoundingClientRect().width;
     var tok = tokenize(text);
     var m = tok.count;
@@ -144,7 +195,7 @@
       counts[cand] += dir;
       bestW = candW;
     }
-    fit.textContent = applyCounts(tok.tokens, counts);
+    fit.innerHTML = applyCounts(tok.tokens, counts);
 
     // ضبط دقيق أخير (أجزاء البكسل المتبقية بعد الكشيدة) بمباعدة الكلمات ضبطًا غير محسوس
     var residual = targetW - bestW;
@@ -176,7 +227,7 @@
         var hs = b.querySelectorAll(".tx-hemi");
         Array.prototype.forEach.call(hs, function (h) { h.style.wordSpacing = ""; });
         var fs = b.querySelectorAll(".tx-fit");
-        Array.prototype.forEach.call(fs, function (f) { f.textContent = f.dataset.text || ""; f.style.wordSpacing = ""; });
+        Array.prototype.forEach.call(fs, function (f) { curPage = +f.dataset.page || 0; f.innerHTML = fnHTML(f.dataset.text || ""); f.style.wordSpacing = ""; });
       });
 
       var baseFont = parseFloat(window.getComputedStyle(group).fontSize) || 20;
@@ -188,7 +239,8 @@
       bayts.forEach(function (b) {
         var fs = b.querySelectorAll(".tx-fit");
         Array.prototype.forEach.call(fs, function (f) {
-          f.textContent = f.dataset.text || "";
+          curPage = +f.dataset.page || 0;
+          f.innerHTML = fnHTML(f.dataset.text || "");
           var w = f.getBoundingClientRect().width;
           if (w > maxNatural) maxNatural = w;
         });
@@ -241,8 +293,9 @@
 
   var _measureCache = {};
   function measurePlain(fit, text) {
+    curPage = +fit.dataset.page || curPage;
     fit.style.wordSpacing = "";
-    fit.textContent = text;
+    fit.innerHTML = fnHTML(text);
     return fit.getBoundingClientRect().width;
   }
 
@@ -261,6 +314,7 @@
     while (i < n) {
       var b = blocks[i] || {};
       var t = b.type;
+      curPage = (b._p != null) ? +b._p : basePage;
       if (t === "verse") {
         // مجموعة أبيات متتالية
         var group = el("div", "tx-verses");
@@ -270,6 +324,7 @@
           var sadr = el("div", "tx-hemi tx-hemi--sadr");
           var fs = el("span", "tx-fit", v.sadr || "");
           fs.dataset.text = v.sadr || "";
+          fs.dataset.page = String(curPage);
           fs.setAttribute("dir", "rtl");
           sadr.appendChild(fs);
           bayt.appendChild(sadr);
@@ -277,6 +332,7 @@
             var ajz = el("div", "tx-hemi tx-hemi--ajz");
             var fa = el("span", "tx-fit", v.ajz);
             fa.dataset.text = v.ajz;
+            fa.dataset.page = String(curPage);
             fa.setAttribute("dir", "rtl");
             ajz.appendChild(fa);
             bayt.appendChild(ajz);
@@ -292,37 +348,37 @@
       }
       if (t === "heading" && isBasmala(b.text)) {
         // البسملة: سطر افتتاحي مميز بلا زخرفة عنوان ثقيلة
-        root.appendChild(el("p", "tx-basmala", b.text || ""));
+        root.appendChild(elHTML("p", "tx-basmala", b.text || ""));
         prevKind = "basmala";
       } else if (t === "heading") {
         var lvl = Math.max(1, Math.min(3, +b.level || 1));
         // عنوانان متتاليان بمستوى 1: الثاني عنوان فرعي حتى لا تتكرر الزخرفة والمستوى
         if (lvl === 1 && prevKind === "heading") lvl = 2;
-        root.appendChild(el("h3", "tx-heading tx-heading--" + lvl, b.text || ""));
+        root.appendChild(elHTML("h3", "tx-heading tx-heading--" + lvl, b.text || ""));
         prevKind = "heading";
       } else if (t === "prose") {
-        root.appendChild(el("p", "tx-prose", b.text || ""));
+        root.appendChild(elHTML("p", "tx-prose", b.text || ""));
       } else if (t === "quran") {
         var q = el("div", "tx-quran");
-        q.appendChild(el("p", "tx-quran__text", b.text || ""));
+        q.appendChild(elHTML("p", "tx-quran__text", b.text || ""));
         if (b.ref) q.appendChild(el("span", "tx-quran__ref", b.ref));
         root.appendChild(q);
       } else if (t === "hadith") {
         var h = el("div", "tx-hadith");
-        h.appendChild(el("p", "tx-hadith__text", b.text || ""));
+        h.appendChild(elHTML("p", "tx-hadith__text", b.text || ""));
         if (b.ref) h.appendChild(el("span", "tx-hadith__ref", b.ref));
         root.appendChild(h);
       } else if (t === "dua") {
         var d = el("div", "tx-dua");
-        d.appendChild(el("p", "tx-dua__text", b.text || ""));
+        d.appendChild(elHTML("p", "tx-dua__text", b.text || ""));
         root.appendChild(d);
       } else if (t === "dhikr") {
         var z = el("div", "tx-dhikr");
-        z.appendChild(el("p", "tx-dhikr__text", b.text || ""));
+        z.appendChild(elHTML("p", "tx-dhikr__text", b.text || ""));
         if (b.repeat) z.appendChild(el("span", "tx-dhikr__repeat", b.repeat));
         root.appendChild(z);
       } else if (t === "quote") {
-        root.appendChild(el("blockquote", "tx-quote", b.text || ""));
+        root.appendChild(elHTML("blockquote", "tx-quote", b.text || ""));
       } else if (t === "note") {
         root.appendChild(el("p", "tx-note", b.text || ""));
       } else if (t === "tocrow") {
@@ -337,7 +393,7 @@
         orn.innerHTML = "<i></i><svg viewBox='0 0 24 24' width='18' height='18' aria-hidden='true'><path d='M12 1.5l2.6 6.4 6.9.5-5.3 4.4 1.7 6.7L12 15.8l-5.9 3.7 1.7-6.7L2.5 8.4l6.9-.5z' fill='currentColor'/></svg><i></i>";
         root.appendChild(orn);
       } else if (b.text) {
-        root.appendChild(el("p", "tx-prose", b.text));
+        root.appendChild(elHTML("p", "tx-prose", b.text));
       }
       if (t !== "heading") prevKind = "other";
       i++;
@@ -354,16 +410,33 @@
     paper.setAttribute("lang", "ar");
     paper.setAttribute("aria-label", opts.label || "نص الصفحة");
     var body = el("div", "tx-body");
+    // الحواشي: تأتي جاهزة مع وحدة النص (page.notes)، أو تُستخرج من كتل note لصفحة مفردة
+    var notes = Array.isArray(page.notes) ? page.notes.slice() : [];
+    if (!notes.length && Array.isArray(page.blocks)) {
+      var FN_START = /^\u2066\(([\u0660-\u0669]{1,2})\)\u2069[\s\.\-–—:،]*/;
+      page.blocks.forEach(function (b) {
+        if (b.type !== "note" || !b.text) return;
+        var m = FN_START.exec(b.text);
+        var pg = b._p != null ? +b._p : basePage;
+        if (m) notes.push({ id: pg + "-" + m[1], n: m[1], text: b.text.slice(m[0].length).trim() });
+        else if (notes.length && notes[notes.length - 1].n) notes[notes.length - 1].text += " " + b.text.trim();
+        else notes.push({ id: "x-" + pg + "-" + notes.length, n: "", text: b.text.trim() });
+      });
+    }
+    basePage = +page.pdf || 0;
+    referencedFn = {};
     renderBlocks(body, page.blocks);
     paper.appendChild(body);
-    // خاتمة الصفحة ورقمها المطبوع
+    // خاتمة الصفحة ورقمها المطبوع (أو نطاق الصفحات المطبوعة لوحدة النص)
     var foot = el("div", "tx-foot");
     var orn = el("span", "tx-foot__orn");
     orn.setAttribute("aria-hidden", "true");
     orn.innerHTML = "<i></i><b>✦</b><i></i>";
     foot.appendChild(orn);
-    if (page.printed != null && String(page.printed).trim() !== "") {
-      var pn = String(page.printed);
+    var pn = "";
+    if (page.printed != null && String(page.printed).trim() !== "") pn = String(page.printed);
+    else if (opts.printedLabel != null && String(opts.printedLabel).trim() !== "") pn = String(opts.printedLabel);
+    if (pn) {
       var label = /[0-9]/.test(pn) ? ar(pn) : pn;
       foot.appendChild(el("span", "tx-foot__page", "ص " + label));
     }
@@ -372,6 +445,17 @@
 
     // الانتظار قليلًا حتى تُطبَّق الأنماط ثم ضبط الأبيات
     justifyVerses(container);
+    var refd = referencedFn || {};
+    referencedFn = null;
+    var orphans = notes.filter(function (nt) { return !refd[nt.id]; });
+    if (orphans.length) {
+      var nb = el("button", "tx-notesbtn", "الحواشي \u2066(" + ar(orphans.length) + ")\u2069");
+      nb.type = "button";
+      nb.setAttribute("data-open-notes", "1");
+      nb.setAttribute("aria-label", "عرض حواشي هذا الموضع");
+      foot.insertBefore(nb, foot.firstChild);
+    }
+    container._fnNotes = { notes: notes, orphans: orphans };
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () {
         if (container.isConnected) justifyVerses(container);

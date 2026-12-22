@@ -1,5 +1,5 @@
 /* عامل الخدمة لتطبيق «الأوراد المختارة» — تخزين مؤقت للعمل دون اتصال */
-var CACHE = "rifaee-book-v4";
+var CACHE = "rifaee-book-v5";
 var CORE = [
   "./",
   "./index.html",
@@ -13,7 +13,9 @@ var CORE = [
   "./assets/fonts/HacenAlgeria.ttf",
   "./assets/fonts/HacenAlgeriaHD.ttf",
   "./assets/fonts/Amiri-Regular-ar.woff2",
+  "./assets/fonts/Amiri-Regular-latin.woff2",
   "./assets/fonts/Amiri-Bold-ar.woff2",
+  "./assets/fonts/Amiri-Bold-latin.woff2",
   "./assets/img/cover.webp",
   "./assets/img/bard-title.png",
   "./assets/img/logo-color.png",
