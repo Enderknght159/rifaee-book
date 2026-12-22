@@ -329,7 +329,7 @@
         '</div>' +
         '<div class="today-foot">' +
           '<span>أتممتَ اليوم <strong>' + ar(count) + '</strong> من ٧ أوراد</span>' +
-          '<span class="today-foot__note">توزيع الأيام اقتراحٌ من التطبيق؛ والكتاب يذكر كلّ ورد: «كل يوم ١٠٠ مرة».</span>' +
+          '<span class="today-foot__note">توزيع الأيام اقتراحٌ لبدء اليوم بوردٍ واحد؛ والكتاب يذكر كلّ ورد: «كل يوم ١٠٠ مرة».</span>' +
         '</div>' +
       '</div>';
 
@@ -922,7 +922,7 @@
     if (modeLabel) modeLabel.textContent = isText ? "الأصل" : "النص";
     var use = modeBtn.querySelector("use");
     if (use) use.setAttribute("href", isText ? "#i-image" : "#i-text");
-    var aria = !canToggle ? "لا يوجد نصّ مفرّغ لهذه الصفحة" : (isText ? "عرض صفحة الأصل الممسوحة" : "العرض بنمط النص المنسّق");
+    var aria = !canToggle ? "هذه الصفحة من الطبعة الأصلية" : (isText ? "عرض صورة الصفحة من الطبعة الأصلية" : "العرض بنمط النص");
     modeBtn.setAttribute("aria-label", aria);
     modeBtn.title = aria;
   }
