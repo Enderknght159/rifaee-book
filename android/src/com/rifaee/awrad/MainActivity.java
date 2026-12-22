@@ -37,9 +37,12 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setLoadsImagesAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // منع تكبير الشاشة ككل (pinch/double-tap zoom) — تكبير النص يتم داخل التطبيق نفسه
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
+        s.setUseWideViewPort(false);
+        s.setLoadWithOverviewMode(false);
         s.setTextZoom(100);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
 

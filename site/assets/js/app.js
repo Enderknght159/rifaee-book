@@ -121,7 +121,7 @@
     return {
       theme: ["original", "warm", "dim"].indexOf(s.theme) >= 0 ? s.theme : def.theme,
       saveLast: s.saveLast !== false,
-      mode: s.mode === "image" ? "image" : "text",
+      mode: "text", // الوضع الأساسي دائمًا هو النص؛ التبديل إلى «صفحة الأصل» مؤقت داخل الجلسة
       fontScale: Math.round(fs * 10) / 10
     };
   }
@@ -185,7 +185,8 @@
       lastDragEnd: 0,
       unit: null,
       mode: "text"
-    }
+    },
+    readerSkipAnim: false
   };
 
   var VIEW_TITLES = {
@@ -809,19 +810,10 @@
     updateFontUI();
   }
 
-  /* حجم النص في وضع النص: ٨٠٪ إلى ٢٠٠٪ — بزرّي + و− داخل الشريط السفلي (بلا زيادة ارتفاعه) */
+  /* حجم النص في وضع النص: ٨٠٪ إلى ٢٠٠٪ — بضمّ الإصبعين (قرصة) أو مفتاحي + و− في لوحة المفاتيح */
   var FONT_MIN = 0.8, FONT_MAX = 2.0, FONT_STEP = 0.1;
   function updateFontUI() {
-    var textMode = !!(readerEl && readerEl.dataset.mode === "text");
     var s = state.settings.fontScale || 1;
-    if (fontMinus) {
-      fontMinus.hidden = !textMode;
-      fontMinus.disabled = s <= FONT_MIN + 0.001;
-    }
-    if (fontPlus) {
-      fontPlus.hidden = !textMode;
-      fontPlus.disabled = s >= FONT_MAX - 0.001;
-    }
     var jump = $("#readerJumpBtn");
     if (jump && readerEl && readerEl.dataset.mode === "text") {
       jump.title = "حجم النص الحالي " + ar(Math.round(s * 100)) + "٪ — اضغط للانتقال إلى صفحة";
@@ -964,6 +956,9 @@
      - وضع صفحة الأصل: الصفحة المطبوعة n كما هي. */
   function setReaderPage(n, dir, opts) {
     opts = opts || {};
+    // عند إتمام السحب تظهر الصفحة الجديدة مباشرةً بلا أنيميشن إضافي (الأنيميشن حدث أثناء السحب)
+    var skipAnim = !!state.readerSkipAnim;
+    state.readerSkipAnim = false;
     resetDragUI();
     n = clamp(Math.round(+n || 1), 1, D.totalPdfPages);
     var wantUnit = null;
@@ -1050,7 +1045,7 @@
     updateModeUI(mode, canToggle);
     updateFontUI();
     if (!opts.keepScroll) readerStage.scrollTop = 0;
-    if (opts.animate && navigator.vibrate) { try { navigator.vibrate(7); } catch (e) { /* تجاهل */ } }
+    if (opts.animate && !skipAnim && navigator.vibrate) { try { navigator.vibrate(7); } catch (e) { /* تجاهل */ } }
 
     var token = ++state.reader.loadToken;
     readerPage.classList.remove("is-loaded", "anim-next", "anim-prev");
@@ -1065,7 +1060,7 @@
       var printedLabel = unitPrintLabel(unit);
       TS.render(readerText, unit, { label: sec.title + " — " + subText, printedLabel: printedLabel });
       readerPage.classList.add("is-loaded");
-      if (opts.animate) animatePage(dir);
+      if (opts.animate && !skipAnim) animatePage(dir);
     } else {
       readerText.hidden = true;
       readerText.innerHTML = "";
@@ -1073,7 +1068,7 @@
       readerImg.onload = function () {
         if (token !== state.reader.loadToken) return;
         readerPage.classList.add("is-loaded");
-        if (opts.animate) animatePage(dir);
+        if (opts.animate && !skipAnim) animatePage(dir);
       };
       readerImg.onerror = function () {
         if (token !== state.reader.loadToken) return;
@@ -1130,6 +1125,8 @@
       state.reader.open = true;
       state.lastMain = state.currentMain;
       state.restoreScrollAfterReader = true;
+      // كل فتح جديد للقارئ يبدأ بوضع النص
+      state.settings.mode = "text";
       document.body.classList.add("reader-open");
       readerEl.hidden = false;
       setInert(true);
@@ -1225,6 +1222,36 @@
   /* ------------------------------------------------------------------ */
   /* نوافذ الحوار                                                        */
   /* ------------------------------------------------------------------ */
+  /* قائمة أبواب الكتاب (تُستخدم في نافذة الانتقال وفي قائمة العنوان أسفل القارئ) */
+  function pickListHTML(bookId, currentUnitId) {
+    return unitsOfBook(bookId).map(function (u, i) {
+      var r = unitPrintLabel(u);
+      var cur = u.id === currentUnitId;
+      return '<button type="button" class="pick__item' + (cur ? " is-current" : "") + '" role="option" aria-selected="' + (cur ? "true" : "false") + '" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
+        '<span class="pick__num" aria-hidden="true">' + ar(i + 1) + '</span>' +
+        '<span class="pick__title">' + esc(u.title) + '</span>' +
+        (r ? '<span class="pick__meta">ص ' + r + '</span>' : '') +
+        (cur ? '<span class="pick__check" aria-hidden="true">' + icon("check") + '</span>' : '') +
+        '</button>';
+    }).join("");
+  }
+
+  function openTitlesDialog() {
+    var dlg = $("#titlesDialog");
+    if (!dlg) return;
+    var book = state.reader.mode === "text" && state.reader.unit ? D.books[state.reader.unit.book] : bookForPage(state.reader.page);
+    var cur = state.reader.unit ? state.reader.unit.id : null;
+    var list = unitsOfBook(book.id);
+    $("#titlesTitle").textContent = "الأبواب والأوراد";
+    $("#titlesSub").textContent = "«" + book.title + "» — " + ar(list.length) + " بابًا في الفهرس";
+    $("#titlesList").innerHTML = pickListHTML(book.id, cur);
+    dlg.showModal();
+    var curEl = $("#titlesList .is-current");
+    if (curEl && curEl.scrollIntoView) {
+      setTimeout(function () { try { curEl.scrollIntoView({ block: "center" }); } catch (e) { /* تجاهل */ } }, 30);
+    }
+  }
+
   function openJumpDialog() {
     var dlg = $("#jumpDialog");
     var input = $("#jumpInput");
@@ -1237,20 +1264,19 @@
     $("#jumpHint").textContent = "أنت في «" + book.title + "». اختر بابًا أو وردًا من القائمة، أو أدخل رقم الصفحة كما هو مطبوع (من ١ إلى " + ar(book.printedTotal) + ") للانتقال إلى موضعه.";
     $("#jumpError").hidden = true;
     $("#jumpError").textContent = "";
-    // قائمة الأبواب والأوراد (وحدات النص) للانتقال المباشر
-    var sel = $("#jumpChapter");
-    if (sel) {
-      var list = TEXT_UNITS.length
-        ? unitsOfBook(book.id).filter(function (u) { return u.kind !== "front"; })
-        : D.entries.filter(function (e) { return e.toc && e.book === book.id; }).map(function (e) {
-            return { id: e.id, title: e.title, short: e.title, startPdf: e.pdf, endPdf: e.pdf };
-          });
-      sel.innerHTML = '<option value="">— اختر الباب أو الورد —</option>' + list.map(function (u) {
+    // قائمة الأبواب والأوراد المخصصة (بدل القائمة المنسدلة الافتراضية)
+    var pickBox = $("#jumpChapter");
+    if (pickBox) {
+      pickBox.innerHTML = unitsOfBook(book.id).map(function (u) {
         var r = unitPrintLabel(u);
-        return '<option value="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' + esc(u.title) + (r ? " · ص " + r : "") + "</option>";
+        return '<button type="button" class="pick__item" role="option" aria-selected="false" data-unit="' + esc(u.id) + '" data-print="' + (printedPage(u.startPdf) || "") + '">' +
+          '<span class="pick__title">' + esc(u.title) + '</span>' +
+          (r ? '<span class="pick__meta">ص ' + r + '</span>' : '') +
+          '</button>';
       }).join("");
-      sel.value = "";
     }
+    var pickLabel = $("#jumpPickLabel");
+    if (pickLabel) pickLabel.textContent = "أو انتقل مباشرةً إلى بابٍ أو ورد في «" + book.title + "»";
     dlg.showModal();
     setTimeout(function () { input.focus(); input.select(); }, 40);
   }
@@ -1464,8 +1490,6 @@
         setSetting("mode", state.reader.mode === "text" ? "image" : "text");
       });
     }
-    if (fontMinus) fontMinus.addEventListener("click", function () { bumpFont(-FONT_STEP); });
-    if (fontPlus) fontPlus.addEventListener("click", function () { bumpFont(FONT_STEP); });
     /* الضغط على رقم الحاشية (١) يفتح نص الحاشية */
     if (readerText) {
       readerText.addEventListener("click", function (e) {
@@ -1487,11 +1511,22 @@
       syncSettingsUI();
       $("#settingsDialog").showModal();
     });
-    $("#readerJumpBtn").addEventListener("click", openJumpDialog);
+    $("#readerJumpBtn").addEventListener("click", function () {
+      // في وضع النص: عنوان الباب يفتح قائمة الأبواب؛ وفي وضع الأصل: رقم الصفحة يفتح نافذة الانتقال
+      if (state.reader.mode === "text" && state.reader.unit) openTitlesDialog();
+      else openJumpDialog();
+    });
     prevBtn.addEventListener("click", function () { prevPage(true); });
     nextBtn.addEventListener("click", function () { nextPage(true); });
-    $("#readerZonePrev").addEventListener("click", function () { prevPage(true); });
-    $("#readerZoneNext").addEventListener("click", function () { nextPage(true); });
+    // الضغط على طرف الشاشة: يمين = السابق، يسار = التالي (مع تجاهل النقرة التي تعقب سحبًا)
+    $("#readerZonePrev").addEventListener("click", function () {
+      if (Date.now() - (state.reader.lastDragEnd || 0) < 350) return;
+      prevPage(true);
+    });
+    $("#readerZoneNext").addEventListener("click", function () {
+      if (Date.now() - (state.reader.lastDragEnd || 0) < 350) return;
+      nextPage(true);
+    });
 
     /* مظهر الصفحة والزرّ المكبّر (في أي مكان) */
     document.addEventListener("click", function (e) {
@@ -1522,6 +1557,26 @@
         var gotoUnit = toc.dataset.unit ? unitById(toc.dataset.unit) : null;
         location.hash = gotoUnit ? unitHash(gotoUnit) : "#/read/" + toc.dataset.goto;
         return;
+      }
+      var pick = e.target.closest(".pick__item");
+      if (pick) {
+        var uid = pick.dataset.unit;
+        if (pick.closest("#titlesList")) {
+          var pu = unitById(uid);
+          if (pu) {
+            state.reader.activeWird = null;
+            var td = $("#titlesDialog");
+            if (td) td.close();
+            goToPage(pu.startPdf, "none", false, pu.id);
+          }
+          return;
+        }
+        if (pick.closest("#jumpChapter")) {
+          var pr = pick.dataset.print || "";
+          if (pr) { var ji = $("#jumpInput"); if (ji) ji.value = pr; }
+          submitJump(null, uid);
+          return;
+        }
       }
       var notesBtn = e.target.closest("[data-open-notes]");
       if (notesBtn) {
@@ -1613,14 +1668,9 @@
     $("#jumpInput").addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); submitJump(null); }
     });
-    var jc = $("#jumpChapter");
-    if (jc) jc.addEventListener("change", function () {
-      if (!jc.value) return;
-      var opt = jc.options[jc.selectedIndex];
-      var pr = opt && opt.dataset ? opt.dataset.print : "";
-      if (pr) $("#jumpInput").value = pr;
-      submitJump(null, jc.value);
-    });
+    /* اختيار بابٍ من القوائم المخصصة (قائمة العنوان أسفل القارئ، أو نافذة الانتقال) */
+    var titlesClose = $("#titlesClose");
+    if (titlesClose) titlesClose.addEventListener("click", function () { $("#titlesDialog").close(); });
 
     /* شريط التنقل: بين وحدات النص (تقسيمة الفهرس) في وضع النص، وبين الصفحات المطبوعة في وضع الأصل */
     if (pageSlider) {
@@ -1682,24 +1732,37 @@
       var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
       return Math.sqrt(dx * dx + dy * dy) || 1;
     }
+    /* الوحدة المجاورة في وضع النص (حسب الفهرس) أو الصفحة المجاورة في وضع الأصل */
+    function neighborUnitOf(dir) {
+      if (!(state.reader.mode === "text" && state.reader.unit)) return null;
+      var list = unitsOfBook(state.reader.unit.book);
+      var i = list.indexOf(state.reader.unit) + (dir === "next" ? 1 : -1);
+      return (i >= 0 && i < list.length) ? list[i] : null;
+    }
     function neighborOf(dir) {
+      if (state.reader.mode === "text" && state.reader.unit) {
+        var u = neighborUnitOf(dir);
+        return u ? u.startPdf : null;
+      }
       var p = state.reader.page + (dir === "next" ? 1 : -1);
       return (p >= 1 && p <= D.totalPdfPages) ? p : null;
     }
     function buildPeek(dir) {
-      var target = neighborOf(dir);
-      if (!target) return null;
+      if (!neighborOf(dir)) return null;
       var peek = document.createElement("div");
       peek.className = "reader__peek";
       peek.setAttribute("aria-hidden", "true");
       peek.style.transform = "translate3d(" + (dir === "next" ? "-100%" : "100%") + ",0,0)";
-      if (state.reader.mode === "text" && window.RIFAE_TYPESET && window.RIFAE_TYPESET.hasPage(target)) {
+      if (state.reader.mode === "text" && state.reader.unit && window.RIFAE_TYPESET) {
+        var nu = neighborUnitOf(dir);
+        if (!nu) return null;
         var holder = document.createElement("div");
         holder.className = "reader__text";
         peek.appendChild(holder);
         readerPage.appendChild(peek);
-        window.RIFAE_TYPESET.render(holder, window.RIFAE_TYPESET.getPage(target), { label: "" });
+        window.RIFAE_TYPESET.render(holder, nu, { label: "", printedLabel: unitPrintLabel(nu) });
       } else {
+        var target = neighborOf(dir);
         peek.classList.add("reader__peek--img");
         var img = document.createElement("img");
         img.className = "reader__peek-img";
@@ -1729,20 +1792,23 @@
         d.locked = true;
         d.dir = dx > 0 ? "next" : "prev"; // RTL
         d.neighbor = !!neighborOf(d.dir);
-        if (d.neighbor) d.peek = buildPeek(d.dir);
+        // عند أول/آخر وحدة: لا سحب ولا حركة إطلاقًا
+        if (!d.neighbor) { d.blocked = true; return; }
+        d.peek = buildPeek(d.dir);
         readerPage.classList.add("is-dragging");
         readerStage.classList.add("is-swiping");
       }
+      if (d.blocked) return;
       if (ev && ev.cancelable) ev.preventDefault();
       d.dx = dx;
-      var eff = d.neighbor ? clamp(dx, -d.W, d.W) : dx * 0.26; // مقاومة مطاطية عند أول/آخر صفحة
+      var eff = clamp(dx, -d.W, d.W);
       readerPage.style.transform = "translate3d(" + eff + "px,0,0)";
     }
     function dragFinish(commit) {
       var d = state.reader.drag;
       state.reader.touch = null;
       if (!d) return;
-      if (!d.locked) { resetDragUI(); return; }
+      if (!d.locked || d.blocked) { resetDragUI(); return; }
       state.reader.lastDragEnd = Date.now();
       state.reader.drag = null;
       readerStage.classList.remove("is-swiping");
@@ -1756,7 +1822,10 @@
         readerPage.style.transform = "";
         readerPage.classList.remove("is-dragging");
         if (complete) {
+          // الصفحة الجديدة ظهرت بالفعل أثناء السحب؛ لا نعيد تشغيل أنيميشن التقليب مرة ثانية
+          state.readerSkipAnim = true;
           if (d.dir === "next") nextPage(false); else prevPage(false);
+          state.readerSkipAnim = false;
         }
       }
       if (prefersReduced() || !d.W) { finish(); return; }

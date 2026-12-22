@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>الأوراد المختارة — جامع الشيخ عبد الكريم الرفاعي</title>
 <meta name="description" content="الأوراد المختارة للشيخ عبد الكريم الرفاعي، ويليها برد العليل للإمام البوصيري بشرح بلال سامر الرفاعي.">
 <meta name="theme-color" content="#006843">
@@ -274,10 +274,10 @@
             <li>كل بابٍ أو وردٍ أو فصلٍ أو حزبٍ صفحةٌ واحدة متصلة، لا تقطعها حدود صفحات الطبع.</li>
             <li>المتون كما وردت في الكتاب المطبوع؛ وزرّ «الأصل» أعلى القارئ يعرض صورة الصفحة من الطبعة الأصلية للمقارنة.</li>
             <li>النثر بمحاذاة الجانبين وآخر سطر إلى جهة البداية، والشعر كل شطر في سطر مع مدّ الحروف (الكشيدة) لتتساوى حافتا الشطرين، وبين كل بيتين خطٌّ أفقي خفيف.</li>
-            <li>اسحب الصفحة نحو اليمين للتالي ونحو اليسار للسابق؛ تتحرك مع إصبعك كمعرض الصور، وتعود إلى مكانها إن أفلتها قبل المسافة المطلوبة. أو استخدم زرّي «السابقة» و«التالية» والأسهم في لوحة المفاتيح.</li>
+            <li>اسحب الصفحة نحو اليمين للتالي ونحو اليسار للسابق؛ تتحرك مع إصبعك كمعرض الصور، وتعود إلى مكانها إن أفلتها قبل المسافة المطلوبة. أو اضغط على طرف الشاشة الأيسر للتالي والأيمن للسابق، أو استخدم الأسهم في لوحة المفاتيح.</li>
             <li>أرقام الحواشي <span class="fn">(١)</span> تظهر صغيرةً مرتفعة؛ اضغط الرقم لعرض نص الحاشية في نافذة، وحواشي كل باب تجدها أيضًا في زرّ «الحواشي» في خاتمته.</li>
-            <li>اضغط علامة الحفظ لحفظ الباب أو الصفحة، واضغط عنوان الموضع أسفل القارئ للانتقال إلى صفحةٍ أو بابٍ بعينه.</li>
-            <li>كبّر النص وصغّره بزرّي <span dir="ltr">+</span> و<span dir="ltr">−</span> في أسفل القارئ، أو بضمّ إصبعين على الصفحة (قرصة)، أو بمفتاحي <span dir="ltr">+</span> و<span dir="ltr">−</span> في لوحة المفاتيح.</li>
+            <li>اضغط علامة الحفظ لحفظ الباب أو الصفحة، واضغط عنوان الباب أسفل القارئ لتفتح قائمة الأبواب والأوراد وتختار منها.</li>
+            <li>كبّر النص وصغّره بضمّ إصبعين على الصفحة (قرصة)، أو بمفتاحي <span dir="ltr">+</span> و<span dir="ltr">−</span> في لوحة المفاتيح.</li>
             <li>للتنقل السريع اسحب شريط التمرير أسفل القارئ: يتنقل بين أبواب الكتاب، أو بين صفحات الطبع في «صفحة الأصل».</li>
             <li>من إعدادات القارئ تختار طريقة العرض (نصّ أو صفحة الأصل)، ومظهر الصفحة: أصلي أو دافئ أو خافت.</li>
             <li>من «الفهرس» ابحث بأي كلمة؛ تظهر الصفحات التي وردت فيها الكلمة مع مقتطفٍ منها، واضغط النتيجة لفتح موضعها.</li>
@@ -390,11 +390,9 @@
     </button>
     <div class="reader__center">
       <div class="reader__center-row">
-        <button type="button" class="reader__fontbtn" id="fontMinus" aria-label="تصغير النص" title="تصغير النص (−)">−</button>
         <button type="button" class="reader__pageno" id="readerJumpBtn" aria-label="الانتقال إلى صفحة">
           <span id="readerPageLabel">صفحة ١</span>
         </button>
-        <button type="button" class="reader__fontbtn" id="fontPlus" aria-label="تكبير النص" title="تكبير النص (+)">+</button>
       </div>
       <input type="range" class="reader__slider" id="pageSlider" min="1" max="95" step="1" value="1" aria-label="اسحب للتنقل بين صفحات الكتاب">
     </div>
@@ -466,8 +464,8 @@
         <button type="button" class="chip" id="jumpIndex">صفحة الفهرس</button>
       </div>
       <div class="jump__pick">
-        <label class="jump__label" for="jumpChapter">أو انتقل مباشرةً إلى بابٍ أو ورد</label>
-        <select class="jump__select" id="jumpChapter"></select>
+        <span class="jump__label" id="jumpPickLabel">أو انتقل مباشرةً إلى بابٍ أو ورد</span>
+        <div class="pick" id="jumpChapter" role="listbox" aria-labelledby="jumpPickLabel"></div>
       </div>
     </div>
     <footer class="sheet__foot sheet__foot--end">
@@ -475,6 +473,20 @@
       <button type="submit" class="btn btn--green">انتقل</button>
     </footer>
   </form>
+</dialog>
+
+<!-- قائمة الأبواب والأوراد: تظهر عند الضغط على عنوان الباب أسفل القارئ -->
+<dialog class="sheet sheet--narrow titles-sheet" id="titlesDialog" aria-labelledby="titlesTitle">
+  <div class="sheet__form">
+    <header class="sheet__head">
+      <h2 id="titlesTitle">الأبواب والأوراد</h2>
+      <button type="button" class="iconbtn" id="titlesClose" aria-label="إغلاق القائمة"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="sheet__body">
+      <p class="titles-sub" id="titlesSub"></p>
+      <div class="pick pick--titles" id="titlesList" role="listbox" aria-label="أبواب الكتاب"></div>
+    </div>
+  </div>
 </dialog>
 
 <!-- حاشية: تظهر عند الضغط على رقمها في النص -->

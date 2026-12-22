@@ -359,7 +359,8 @@
       } else if (t === "prose") {
         root.appendChild(elHTML("p", "tx-prose", b.text || ""));
       } else if (t === "quran") {
-        var q = el("div", "tx-quran");
+        // النص القرآني الطويل (كسورة يس) يُعرض نصًّا متصلًا بلا مستطيل
+        var q = el("div", "tx-quran" + ((b.text || "").length > 500 ? " tx-quran--plain" : ""));
         q.appendChild(elHTML("p", "tx-quran__text", b.text || ""));
         if (b.ref) q.appendChild(el("span", "tx-quran__ref", b.ref));
         root.appendChild(q);

@@ -173,6 +173,24 @@ def build_units(pages):
                         notes.append({"id": "x-%d-%d" % (b["_p"], len(notes)), "n": "", "text": txt.strip()})
                     continue
                 kept.append(b)
+            if u["id"] == "yasin":
+                # سورة يس: دمج مقاطع الآيات في نصٍّ واحد متصل (بدل مستطيلات منفصلة لكل صفحة)
+                # واستبعاد العبارة الزخرفية الهامشية التي ليست من السورة
+                merged, buf = [], []
+                def flush_yasin():
+                    if buf:
+                        merged.append({"type": "quran", "text": " ".join((x.get("text") or "").strip() for x in buf), "_p": buf[0]["_p"]})
+                        buf.clear()
+                for b in kept:
+                    if b.get("type") == "quran":
+                        buf.append(b)
+                    elif b.get("type") == "prose" and len((b.get("text") or "").strip()) < 40:
+                        continue
+                    else:
+                        flush_yasin()
+                        merged.append(b)
+                flush_yasin()
+                kept = merged
             if not kept:
                 warnings.append("empty unit " + u["id"]); continue
             units.append({
