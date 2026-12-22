@@ -913,11 +913,12 @@ figure { margin: 0; }
   position: static; /* حتى تمتد صورة المسجد على كامل عرض القسم لا على عرض الإطار فقط */
   display: grid;
   grid-template-columns: minmax(0, 620px);
-  justify-content: start;
+  justify-content: center; /* البطاقة في منتصف القسم أفقيًا على جميع العروض */
   align-items: center;
   min-height: 520px;
   padding-block: 38px;
 }
+.safa__frame .safa__card { margin-inline: auto; }
 .safa__card {
   position: relative;
   z-index: 2;
